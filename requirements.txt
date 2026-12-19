@@ -1,1 +1,1 @@
-# Add Python package dependencies here, one per line.
+Django>=5.2,<7.0

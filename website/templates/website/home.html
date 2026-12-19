@@ -1,0 +1,71 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Create a Paint Guesser lobby or join one with a password.">
+    <title>Paint Guesser — Play together</title>
+    <link rel="icon" type="image/png" href="{% static 'website/logo.png' %}">
+    <link rel="stylesheet" href="{% static 'website/site.css' %}">
+</head>
+<body class="lobby-menu-page">
+    <header class="site-header menu-header">
+        <a class="brand" href="{% url 'home' %}" aria-label="Paint Guesser home">
+            <img class="brand-mark" src="{% static 'website/logo.png' %}" alt="">
+            <span>Paint guesser</span>
+        </a>
+        <span class="header-note">{{ header_message }}</span>
+    </header>
+
+    <main class="lobby-menu">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> READY WHEN YOU ARE</p>
+        <h1>How would you<br>like to play<span class="period">?</span></h1>
+        <p class="menu-intro">Start a new game with friends or join a lobby using its password.</p>
+
+        <div class="lobby-options">
+            <section class="lobby-option create-option">
+                <span class="option-icon" aria-hidden="true">✳</span>
+                <h2>Create a lobby</h2>
+                <p>Choose how many times each player gets to draw.</p>
+                <form method="post" action="{% url 'create_lobby' %}">
+                    {% csrf_token %}
+                    <label class="sr-only" for="{{ create_form.name.id_for_label }}">Your name</label>
+                    {{ create_form.name }}
+                    {% if create_form.name.errors %}
+                        <p class="form-error" role="alert">{{ create_form.name.errors.0 }}</p>
+                    {% endif %}
+                    <fieldset class="turn-choice">
+                        <legend>Turns per player</legend>
+                        {{ create_form.turns_each }}
+                    </fieldset>
+                    {% if create_form.turns_each.errors %}
+                        <p class="form-error" role="alert">{{ create_form.turns_each.errors.0 }}</p>
+                    {% endif %}
+                    <button class="button option-button" type="submit">Create a lobby <span aria-hidden="true">→</span></button>
+                </form>
+            </section>
+
+            <section class="lobby-option join-option">
+                <span class="option-icon join-icon" aria-hidden="true">↗</span>
+                <h2>Join a lobby</h2>
+                <p>Already have a password? Enter it here to join the game.</p>
+                <form class="join-form" method="post" action="{% url 'join_lobby' %}">
+                    {% csrf_token %}
+                    <label class="sr-only" for="{{ join_form.name.id_for_label }}">Your name</label>
+                    {{ join_form.name }}
+                    {% if join_form.name.errors %}
+                        <p class="form-error" role="alert">{{ join_form.name.errors.0 }}</p>
+                    {% endif %}
+                    <label class="sr-only" for="{{ join_form.code.id_for_label }}">Lobby password</label>
+                    {{ join_form.code }}
+                    <button class="button option-button" type="submit">Join a lobby <span aria-hidden="true">→</span></button>
+                    {% if join_form.code.errors %}
+                        <p class="form-error" role="alert">{{ join_form.code.errors.0 }}</p>
+                    {% endif %}
+                </form>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

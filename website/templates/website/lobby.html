@@ -1,0 +1,217 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Play Paint Guesser with your friends.">
+    <title>Lobby {{ lobby.code }} — Paint Guesser</title>
+    <link rel="icon" type="image/png" href="{% static 'website/logo.png' %}">
+    <link rel="stylesheet" href="{% static 'website/site.css' %}">
+</head>
+<body class="lobby-menu-page game-page">
+    <header class="site-header menu-header game-header">
+        <a class="brand" href="{% url 'home' %}" aria-label="Paint Guesser home">
+            <img class="brand-mark" src="{% static 'website/logo.png' %}" alt="">
+            <span>Paint guesser</span>
+        </a>
+        <div class="game-header-right">
+            <span class="lobby-code-small">LOBBY {{ lobby.code }}</span>
+            <a class="header-note back-link" href="{% url 'home' %}">← Leave lobby</a>
+        </div>
+    </header>
+
+    {% if lobby.finished %}
+        <main class="game-content final-results">
+            <section class="game-intro">
+                <p class="eyebrow"><span class="eyebrow-dot"></span> GAME COMPLETE</p>
+                <h1 class="game-prompt">A colorful finish<span class="period">.</span></h1>
+                <p class="menu-intro">The top three players, ranked by points earned.</p>
+            </section>
+            <section class="podium" aria-label="Top three players">
+                {% for player in podium %}
+                    <article class="podium-place place-{{ forloop.counter }}">
+                        <span class="podium-medal">
+                            {% if forloop.counter == 1 %}1st{% elif forloop.counter == 2 %}2nd{% else %}3rd{% endif %}
+                        </span>
+                        <h2>{{ player.name }}</h2>
+                        <p>{{ player.points }} point{{ player.points|pluralize }}</p>
+                    </article>
+                {% empty %}
+                    <p>No scores were recorded.</p>
+                {% endfor %}
+            </section>
+            <a class="button room-button results-button" href="{% url 'home' %}">Back to home <span aria-hidden="true">→</span></a>
+        </main>
+    {% elif lobby.modifier_poll_open %}
+        <main class="lobby-menu modifier-poll" id="modifier-poll"
+              data-state-url="{% url 'lobby_state' lobby.code %}"
+              data-ends-at="{{ lobby.modifier_poll_ends_at|date:'c' }}">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> MODIFIER POLL · CYCLE {{ lobby.modifier_poll_cycle }}</p>
+            <h1>Choose the<br>next twist<span class="period">.</span></h1>
+            <p class="menu-intro">Everyone votes for a modifier. The poll closes when all players have voted or the timer runs out.</p>
+            <div class="poll-meta">
+                <span id="poll-count">{{ modifier_vote_count }} / {{ participants|length }} voted</span>
+                <span class="round-timer" id="poll-timer">00:15</span>
+            </div>
+            <form class="modifier-poll-form" method="post" action="{% url 'vote_modifier' lobby.code %}">
+                {% csrf_token %}
+                <fieldset>
+                    <legend class="sr-only">Choose one game modifier</legend>
+                    {% for option in modifier_options %}
+                        <label class="modifier-option{% if member_vote == option.id %} is-selected{% endif %}"
+                               for="modifier-option-{{ option.id }}">
+                            <input id="modifier-option-{{ option.id }}" type="radio" name="modifier"
+                                   value="{{ option.id }}"{% if member_vote == option.id %} checked{% endif %} required>
+                            <span class="modifier-option-copy">
+                                <strong>{{ option.name }}</strong>
+                                <span>{{ option.description }}</span>
+                            </span>
+                            <span class="modifier-vote-count" data-count-for="{{ option.id }}">
+                                {{ option.votes }} vote{{ option.votes|pluralize }}
+                            </span>
+                        </label>
+                    {% endfor %}
+                </fieldset>
+                <button class="button poll-vote-button" type="submit">
+                    {% if member_vote %}Change vote{% else %}Cast your vote{% endif %}
+                    <span aria-hidden="true">→</span>
+                </button>
+            </form>
+            <p class="room-hint" id="poll-status" aria-live="polite">
+                {% if member_vote %}Your vote is saved. You can change it until the poll closes.{% else %}Choose one option to vote.{% endif %}
+            </p>
+        </main>
+        <script src="{% static 'website/poll.js' %}" defer></script>
+    {% elif not lobby.game_started %}
+        <main class="lobby-menu lobby-room waiting-room" id="lobby-screen"
+              data-state-url="{% url 'lobby_state' lobby.code %}" data-game-started="false">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> YOUR LOBBY IS READY</p>
+            <h1>Share the<br>password<span class="period">.</span></h1>
+            <p class="menu-intro">Give this 6-character password to your friends so they can join your lobby.</p>
+            <div class="lobby-code" aria-label="Lobby password">{{ lobby.code }}</div>
+            <p class="room-note">You are {{ member.name }}. Each player draws {{ lobby.turns_each }} turn{{ lobby.turns_each|pluralize }}.</p>
+            <p class="room-note">Players in lobby:</p>
+            <ul class="waiting-players" id="waiting-players" aria-live="polite">
+                <li>{{ member.name }}</li>
+            </ul>
+            <p class="form-error" id="lobby-refresh-error" role="alert"></p>
+            {% if is_host %}
+                <form id="start-game-form" method="post" action="{% url 'start_game' lobby.code %}">
+                    {% csrf_token %}
+                    <button class="button room-button start-game-button" id="start-game-button"
+                            type="submit"{% if participants|length < 2 %} disabled{% endif %}>Start the game <span aria-hidden="true">→</span></button>
+                </form>
+                <p class="room-hint" id="start-game-hint">{% if participants|length < 2 %}At least two players are needed to start.{% else %}Only the host can start the game.{% endif %}</p>
+            {% else %}
+                <p class="room-hint" id="start-game-hint">Waiting for the host to start the game.</p>
+            {% endif %}
+        </main>
+        <script src="{% static 'website/lobby.js' %}" defer></script>
+    {% else %}
+        <main class="game-content" id="lobby-screen"
+              data-state-url="{% url 'lobby_state' lobby.code %}"
+              data-draw-url="{% url 'save_drawing_action' lobby.code %}"
+              data-guess-url="{% url 'submit_guess' lobby.code %}"
+              data-game-started="true"
+              data-is-drawer="{{ is_drawer|yesno:'true,false' }}"
+              data-member-id="{{ member.pk }}"
+              data-initial-round-finished="{{ lobby.round_finished_at|yesno:'true,false' }}"
+              data-round-number="{{ lobby.round_number }}"
+              data-modifier="{{ lobby.active_modifier }}"
+              data-paintlock-color="{{ lobby.paintlock_color }}">
+            <section class="game-intro">
+                <p class="eyebrow"><span class="eyebrow-dot"></span>
+                    {% if lobby.round_finished_at %}ROUND COMPLETE{% elif is_drawer %}YOUR TURN TO DRAW{% else %}GUESS THE WORD{% endif %}
+                </p>
+                <div class="game-meta">
+                    <span id="round-count">Round {{ lobby.round_number }} of {{ lobby.total_rounds }}</span>
+                    <span class="round-timer" id="round-timer" aria-label="Time remaining">02:00</span>
+                </div>
+                <h1 class="game-prompt">
+                    {% if is_drawer and not lobby.finished %}
+                        Draw <span class="secret-word">{{ lobby.word }}</span>
+                    {% elif lobby.finished %}
+                        The word was <span class="secret-word">{{ lobby.word }}</span>
+                    {% else %}
+                        What is being drawn<span class="period">?</span>
+                    {% endif %}
+                </h1>
+                <p class="menu-intro" id="game-status" aria-live="polite">
+                    {% if lobby.round_finished_at %}
+                        Round over! The word was {{ lobby.word }}.
+                    {% elif lobby.finished %}
+                        {{ lobby.winner.name }} guessed correctly!
+                    {% elif is_drawer %}
+                        Your word is secret. Draw it so everyone else can guess.
+                        {% if lobby.active_modifier == 2 %}Your board is hidden from you; other players can still see your drawing.{% endif %}
+                        {% if lobby.active_modifier == 3 %}Your brush color changes every 5 seconds.{% endif %}
+                        {% if lobby.active_modifier == 4 %}Paintlock: use only the selected color for this turn.{% endif %}
+                    {% else %}
+                        Look at the whiteboard and type your guess below.
+                    {% endif %}
+                </p>
+            </section>
+
+            <section class="game-board-section" aria-label="Game whiteboard">
+                <div class="board-toolbar">
+                    {% if is_drawer and not lobby.finished and not lobby.round_finished_at %}
+                        <div class="tool-group" role="group" aria-label="Drawing tools">
+                            <button class="tool-button is-selected" type="button" data-tool="pencil" aria-pressed="true" title="Pencil">✎ <span>Pencil</span></button>
+                            <button class="tool-button" type="button" data-tool="eraser" aria-pressed="false" title="Eraser">⌫ <span>Eraser</span></button>
+                            <button class="tool-button" type="button" data-tool="fill" aria-pressed="false" title="Fill bucket">▣ <span>Bucket</span></button>
+                            <button class="tool-button" type="button" data-tool="rectangle" aria-pressed="false" title="Filled square">■ <span>Square</span></button>
+                            <button class="tool-button" type="button" data-tool="circle" aria-pressed="false" title="Filled circle">● <span>Circle</span></button>
+                        </div>
+                        <div class="color-group" role="group" aria-label="Drawing color">
+                            {% for name, color in palette.items %}
+                                <button class="color-button{% if lobby.active_modifier == 4 and color == lobby.paintlock_color or lobby.active_modifier != 4 and name == 'black' %} is-selected{% endif %}"
+                                        type="button" data-color="{{ color }}" aria-label="{{ name }}"
+                                        aria-pressed="{% if lobby.active_modifier == 4 and color == lobby.paintlock_color or lobby.active_modifier != 4 and name == 'black' %}true{% else %}false{% endif %}"
+                                        {% if lobby.active_modifier == 4 and color != lobby.paintlock_color %}disabled{% endif %}
+                                        title="{{ name }}" style="--swatch-color: {{ color }}"></button>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <span class="board-label">
+                            {% if lobby.finished %}THE DRAWING{% elif is_drawer %}YOUR WHITEBOARD{% else %}YOUR WHITEBOARD{% endif %}
+                        </span>
+                        <span class="player-count" id="player-count">Players: —</span>
+                    {% endif %}
+                </div>
+                {% if is_drawer and not lobby.finished and not lobby.round_finished_at %}
+                    <div class="drawing-options">
+                        <label for="brush-size">Brush size</label>
+                        <input id="brush-size" type="range" min="2" max="30" value="8">
+                        <output id="brush-size-value" for="brush-size">8</output>
+                    </div>
+                {% endif %}
+                <canvas id="whiteboard" class="whiteboard" width="1000" height="600"
+                        aria-label="Whiteboard drawing area"></canvas>
+                <form id="csrf-token-source" hidden>{% csrf_token %}</form>
+                {% if not is_drawer and member.participating and not lobby.finished and not lobby.round_finished_at %}
+                    <form id="guess-form" class="guess-bar" autocomplete="off">
+                        <label class="sr-only" for="guess-input">Your guess</label>
+                        <input id="guess-input" name="guess" maxlength="80" placeholder="Type your guess..." required>
+                        <button class="button guess-button" type="submit">Guess <span aria-hidden="true">→</span></button>
+                    </form>
+                    <p class="guess-feedback" id="guess-feedback" aria-live="polite"></p>
+                {% endif %}
+                <section class="guess-feed-section" aria-label="Player guesses">
+                    <h2>Guesses</h2>
+                    <ul class="guess-feed" id="guess-feed" aria-live="polite"></ul>
+                </section>
+                <section class="scoreboard" aria-label="Current scores">
+                    <h2>Scores</h2>
+                    <ol id="score-list">
+                        {% for player in participants %}
+                            <li><span>{{ player.name }}</span><strong>{{ player.points }}</strong></li>
+                        {% endfor %}
+                    </ol>
+                </section>
+            </section>
+        </main>
+        <script src="{% static 'website/game.js' %}" defer></script>
+    {% endif %}
+</body>
+</html>
